@@ -21,6 +21,8 @@
     if (userPaused || pending || !audio.paused) return;
     pending = true;
     try {
+      var source = audio.getAttribute('data-src');
+      if (source && !audio.getAttribute('src')) audio.setAttribute('src', source);
       var result = audio.play();
       if (result && result.then) result.then(function () { pending = false; }).catch(function () { pending = false; audioState(false); });
       else pending = false;
@@ -47,8 +49,9 @@
   var canAnimate = !reduced && !lite && window.CSS && typeof window.CSS.supports === 'function' &&
     window.CSS.supports('clip-path', 'polygon(0 0, 100% 0, 50% 100%)');
 
-  function reveal(scroll) {
+  function reveal(scroll, animate) {
     letter.hidden = false;
+    if (animate) letter.classList.add('letter-reveal');
     open.setAttribute('aria-expanded', 'true');
     if (!scroll) return;
     letter.focus({ preventScroll: true });
@@ -66,7 +69,7 @@
     opening = false;
     clearTimeout(sealTimeout);
     envelope.hidden = true;
-    reveal(true);
+    reveal(true, !document.hidden);
     open.disabled = false;
   }
   function sealSound() {
@@ -101,7 +104,7 @@
     if (event.animationName === 'envelope-paper') finishOpening();
   });
   document.addEventListener('visibilitychange', function () { if (document.hidden) finishOpening(); });
-  open.addEventListener('click', function () {
+  function openLetter() {
     tryPlay();
     if (opening) return;
     if (!canAnimate || !letter.hidden) { reveal(true); return; }
@@ -110,9 +113,11 @@
     envelope.hidden = false;
     sealTimeout = setTimeout(finishOpening, 1950);
     sealSound();
-  });
+  }
+  if (window.SnowUnseal && canAnimate) window.SnowUnseal.mount({ envelope: envelope, open: open, letter: letter, onOpen: openLetter });
+  else open.addEventListener('click', openLetter);
   document.getElementById('close-letter').addEventListener('click', function () {
-    letter.hidden = true; open.setAttribute('aria-expanded', 'false'); open.focus();
+    letter.hidden = true; letter.classList.remove('letter-reveal'); open.setAttribute('aria-expanded', 'false'); open.focus();
   });
   second.addEventListener('click', function (event) {
     if (event.defaultPrevented || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
@@ -138,8 +143,9 @@
   if (params.get('open') === '1' || location.hash === '#letter') reveal(true);
   else if (lite) reveal(false);
   var canvas = document.getElementById('tree');
-  var ctx = canvas.getContext('2d');
-  if (ctx && window.Branch && window.Heart) {
+  function renderTree() {
+    var ctx = canvas.getContext('2d');
+    if (!ctx || !window.Branch || !window.Heart) return;
     // Reuse upstream's Bezier branch growth, not a replacement tree engine.
     var tree = { ctx: ctx, branchs: [], removeBranch: function (b) { this.branchs = this.branchs.filter(function (v) { return v !== b; }); }, addBranchs: function () {} };
     var originalDraw = Branch.prototype.draw;
@@ -174,7 +180,24 @@
     }
     ctx.strokeStyle = '#e8cf9e'; ctx.lineWidth = 1; ctx.shadowColor = '#e9c576'; ctx.shadowBlur = 8;
     ctx.beginPath(); for (var n = 0; n < 650; n++) { var t = n / 649, sy = 200 + t * 480, sx = 370 + Math.sin(t * Math.PI * 10) * (25 + t * 215); if (!n) ctx.moveTo(sx, sy); else ctx.lineTo(sx, sy); } ctx.stroke();
+    canvas.classList.add('tree-ready');
+    var skeleton = document.getElementById('tree-skeleton');
+    if (skeleton) skeleton.classList.add('tree-ready');
   }
+  function loadTree() {
+    var script = document.createElement('script');
+    script.src = 'demo/02/js/love.js';
+    script.onload = renderTree;
+    document.head.appendChild(script);
+  }
+  if (window.IntersectionObserver && document.createElement) {
+    var observer = new window.IntersectionObserver(function (entries) {
+      if (!entries[0] || !entries[0].isIntersecting) return;
+      observer.disconnect();
+      loadTree();
+    }, { rootMargin: '160px' });
+    observer.observe(canvas);
+  } else if (document.createElement) loadTree();
   var snow = document.getElementById('snowfield'), sc = snow.getContext('2d');
   var w, h, flakes = [], last = 0, frame = 0;
   function resize() {

@@ -11,8 +11,23 @@ const read = (name) => fs.readFileSync(path.join(__dirname, name), 'utf8');
 const script = read('letter2.js');
 const html = read('letter2.html');
 const css = read('letter2.css');
-const FEAR = '我会一直看着你\n看着你看着你......';
 const REVEAL = '骗你的啦，逗你玩的';
+const width = 348;
+const height = 640;
+const font = width * .047;
+const rows = Math.floor(height / (font * 1.54));
+const chars = Math.floor(width / (font * 3.46)) * 3;
+const step = (r) => 10 + 190 * .78 ** r;
+const startOf = (r) => Array.from({ length: r }, (_, i) => chars * step(i)).reduce((a, b) => a + b, 0);
+const fillEnd = startOf(rows);
+const rollEnd = fillEnd + 4_000;
+const holdEnd = rollEnd + 1_000;
+const clearEnd = holdEnd + 200;
+const quietEnd = clearEnd + 1_500;
+const warmEnd = quietEnd + 2_000;
+const afterwordStart = warmEnd + (REVEAL.length - 1) * 150 + 1_000;
+const returnStart = afterwordStart + 650;
+const returnEnd = returnStart + 550;
 
 function events() {
   const listeners = new Map();
@@ -22,39 +37,52 @@ function events() {
   };
 }
 
-function element(id) {
-  const tag = html.match(new RegExp(`<[^>]+\\bid="${id}"[^>]*>`))?.[0];
-  assert.ok(tag, `Missing #${id} in ${html.length} bytes of markup`);
+function element(tag = '', document) {
   const attributes = new Map();
   const href = tag.match(/href="([^"]+)"/);
   if (href) attributes.set('href', href[1].replaceAll('&amp;', '&'));
+  let text = '';
   return {
-    hidden: /\bhidden(?=\s|>)/.test(tag), removed: 0, textContent: '',
+    ...events(),
+    hidden: /\bhidden(?=\s|>)/.test(tag), removed: 0, children: [], className: '', style: {},
+    set textContent(value) { text = value; this.children = []; },
+    get textContent() { return text + this.children.map((child) => child.textContent).join(''); },
     setAttribute: (name, value) => attributes.set(name, value),
     getAttribute: (name) => attributes.get(name),
     removeAttribute: (name) => attributes.delete(name),
-    style: { setProperty(name, value) { this[name] = value; }, removeProperty(name) { delete this[name]; } },
-    remove() { this.removed++; }
+    appendChild(child) { child.parentElement = this; this.children.push(child); },
+    removeChild(child) {
+      assert.equal(child.parentElement, this);
+      this.children.splice(this.children.indexOf(child), 1);
+      child.parentElement = null;
+      child.removed++;
+    },
+    focus() { document.activeElement = this; }
   };
 }
 
 function load({ storage = new Map(), blocked = false, type = 'navigate', search = '', reduced = false } = {}) {
-  const scene = { dataset: {}, style: element('warmth').style };
-  const nodes = Object.fromEntries(['unease', 'unease-text', 'warmth', 'reveal', 'reveal-text', 'afterword', 'return-link']
-    .map((id) => [id, element(id)]));
-  nodes.unease.parentElement = scene;
-  const document = Object.assign(events(), { hidden: false, getElementById: (id) => nodes[id] });
+  const nodes = {};
+  const scene = element();
+  scene.dataset = {};
+  const document = Object.assign(events(), { hidden: false, getElementById: (id) => nodes[id], createElement: () => element('', document) });
+  for (const id of ['unease', 'unease-text', 'escape-link', 'warmth', 'reveal', 'reveal-text', 'afterword', 'return-link']) {
+    const tag = html.match(new RegExp(`<[^>]+\\bid="${id}"[^>]*>`))[0];
+    nodes[id] = element(tag, document);
+    scene.appendChild(nodes[id]);
+  }
+  Object.assign(nodes['unease-text'], { clientWidth: width, clientHeight: height });
+  nodes.unease.appendChild(nodes['unease-text']);
   const frames = new Map();
   const preference = { matches: reduced };
-  let clock = 100_000;
+  let clock = 0;
   let nextFrame = 1;
   const window = Object.assign(events(), {
     location: { search },
     performance: { getEntriesByType: () => [{ type }] },
-    get sessionStorage() { return undefined; },
     matchMedia: () => preference,
     requestAnimationFrame(callback) { frames.set(nextFrame, callback); return nextFrame++; },
-    cancelAnimationFrame: (id) => frames.delete(id),
+    cancelAnimationFrame(id) { frames.delete(id); },
   });
   Object.defineProperty(window, 'sessionStorage', {
     get() {
@@ -62,13 +90,11 @@ function load({ storage = new Map(), blocked = false, type = 'navigate', search 
       return { getItem: (key) => storage.get(key), setItem: (key, value) => storage.set(key, value) };
     }
   });
-  vm.runInNewContext(script, {
-    Date: { now: () => clock }, Math: Object.assign(Object.create(Math), { random: () => .5 }),
-    URLSearchParams, window, document
-  }, { filename: 'letter2.js' });
+  vm.runInNewContext(script, { Date: { now: () => clock }, window, document }, { filename: 'letter2.js' });
   return {
     nodes, scene, frames, storage, document, window, preference, phase: () => scene.dataset.phase,
-    at(ms) { clock = 100_000 + ms; },
+    stack: nodes['unease-text'].children[0],
+    at(ms) { clock = ms; },
     tick(ms) {
       this.at(ms);
       const due = [...frames.values()];
@@ -78,74 +104,117 @@ function load({ storage = new Map(), blocked = false, type = 'navigate', search 
   };
 }
 
-test('mobile-friendly document uses only relative assets and offers a no-script route', () => {
+function visible(line) {
+  return line.children.flatMap((word) => word.children)
+    .filter((char) => char.className.includes('is-typed')).map((char) => char.textContent).join('');
+}
+
+const near = (actual, expected) => assert.ok(Math.abs(Number(actual) - expected) < 1e-6, `${actual} != ${expected}`);
+
+// First paint is black even before either asset loads. The original letter is still reachable without scripting.
+test('mobile metadata, relative v3 asset URLs, black first paint, no-script link and accessible escape', () => {
   assert.match(html, /name="viewport"[^>]*width=device-width/);
-  assert.match(html, /href="\.\/letter2\.css"/);
-  assert.match(html, /src="\.\/letter2\.js"/);
+  assert.match(html, /href="\.\/letter2\.css\?v=3"/);
+  assert.match(html, /src="\.\/letter2\.js\?v=3"/);
+  assert.match(html, /<style>html, body \{ background: #000; \}<\/style>[\s\S]*<link/);
   assert.match(html, /<noscript>[\s\S]*href="\.\/\?open=1#letter"[\s\S]*<\/noscript>/);
-  assert.doesNotMatch(html, /<(?:img|audio|video|iframe)\b|https?:\/\//i);
+  assert.match(html, /id="escape-link"[^>]*href="\.\/\?open=1#letter"/);
+  assert.match(css, /\.escape-link\s*\{[^}]*min-width: 44px;[^}]*min-height: 44px;/);
+  assert.match(css, /\.escape-link:focus\s*\{[^}]*opacity: 1/);
   assert.match(css, /prefers-reduced-motion: reduce/);
+  assert.doesNotMatch(script, /set(?:Timeout|Interval)\b|\?\./);
 });
 
-test('first act types both lines, loops, accelerates and applies a brief random glitch', () => {
+test('fills from the top at 200 ms/character, accelerates by row, and styles words stably', () => {
   const page = load();
-  assert.equal(page.phase(), 'fear');
-  assert.equal(page.nodes['unease-text'].textContent, '我');
-  page.tick(2_100);
-  assert.equal(page.nodes['unease-text'].textContent, FEAR);
-  page.tick(3_050);
-  assert.ok(page.nodes['unease-text'].textContent.length < FEAR.length);
-  assert.equal(page.scene.dataset.glitch, 'true');
-  page.tick(3_160);
-  assert.equal(page.scene.dataset.glitch, 'false');
-  for (const [start, end] of [[0, 300], [11_900, 12_200]]) {
-    // Each independent load uses a fresh tab, so no deliberate clock rollback is needed.
-    const sample = load();
-    sample.tick(start);
-    const before = sample.nodes['unease-text'].textContent.length;
-    sample.tick(end);
-    const gain = sample.nodes['unease-text'].textContent.length - before;
-    assert.equal(gain, start === 0 ? 2 : 5);
-  }
+  const { stack } = page;
+  assert.equal(page.phase(), 'fill');
+  assert.equal(stack.children.length, 1);
+  assert.equal(visible(stack.children[0]), '看');
+  const original = stack.children[0].children[0];
+  const originalStyle = { ...original.style };
+  assert.equal(original.className, 'unease-word');
+  assert.equal(stack.children[0].children[1].className, 'unease-word is-red');
+  assert.notDeepEqual(originalStyle, stack.children[0].children[1].style);
+  page.tick(199);
+  assert.equal(visible(stack.children[0]), '看');
+  page.tick(200);
+  assert.equal(visible(stack.children[0]), '看着');
+  page.tick(400);
+  assert.equal(visible(stack.children[0]), '看着你');
+  page.tick(startOf(1));
+  assert.equal(visible(stack.children[0]), '看着你'.repeat(chars / 3));
+  assert.equal(visible(stack.children[1]), '看');
+  page.tick(startOf(1) + step(1) + .001);
+  assert.equal(visible(stack.children[1]), '看着');
+  assert.equal(stack.children[0].children[0], original);
+  assert.deepEqual(original.style, originalStyle);
+  assert.equal(stack.children[1].children[0].className, 'unease-word is-red');
 });
 
-test('one wall-clock progression clears, goes black, warms, types and fades in both ending controls', () => {
+test('four seconds of rolling retain nearby rows, then hold a full, motionless final viewport for one second', () => {
   const page = load();
-  const { nodes, window, document, frames, scene } = page;
-  page.tick(14_999);
-  assert.equal(page.phase(), 'fear');
-  page.tick(15_100);
+  const { stack, nodes } = page;
+  page.tick(fillEnd - 1);
+  assert.equal(page.phase(), 'fill');
+  assert.equal(stack.children.length, rows);
+  const last = stack.children[rows - 1];
+  page.tick(fillEnd + 110);
+  assert.equal(page.phase(), 'roll');
+  assert.match(stack.style.transform, /translateY\(-\d/);
+  assert.equal(stack.children.length, rows + 1);
+  assert.equal(stack.children[rows - 1], last);
+  assert.ok(visible(stack.children[rows]).length < chars);
+  page.tick(fillEnd + 230);
+  assert.equal(stack.children[rows - 2], last);
+  page.tick(rollEnd);
+  assert.equal(page.phase(), 'hold');
+  assert.equal(stack.children.length, rows);
+  assert.ok(stack.children.every((line) => visible(line).length === chars));
+  const heldRows = [...stack.children];
+  const heldTransform = stack.style.transform;
+  page.tick(holdEnd - 1);
+  assert.equal(page.phase(), 'hold');
+  assert.equal(stack.style.transform, heldTransform);
+  assert.deepEqual(stack.children, heldRows);
+  page.tick(holdEnd + 100);
   assert.equal(page.phase(), 'clear');
-  assert.equal(nodes.unease.style.opacity, '0.5');
-  page.tick(15_200);
+  assert.ok(Number(nodes.unease.style.opacity) > 0 && Number(nodes.unease.style.opacity) < .5);
+  page.tick(clearEnd);
   assert.equal(page.phase(), 'quiet');
   assert.equal(nodes.unease.removed, 1);
-  assert.equal(scene.dataset.glitch, undefined);
-  assert.equal(scene.style['--sway'], undefined);
-  page.tick(16_699);
+  assert.equal(nodes['escape-link'].hidden, false);
+});
+
+test('one wall-clock progression goes black, preserves the warm typography and control delays, and never rewinds', () => {
+  const page = load();
+  const { nodes, window, document, frames } = page;
+  page.tick(quietEnd - 1);
   assert.equal(page.phase(), 'quiet');
+  assert.equal(nodes.warmth.style.opacity, undefined);
   assert.equal(nodes.reveal.hidden, true);
-  page.tick(17_700);
+  page.tick(quietEnd + 1_000);
   assert.equal(page.phase(), 'warming');
-  assert.equal(nodes.warmth.style.opacity, '0.5');
-  page.tick(18_700);
+  near(nodes.warmth.style.opacity, .5);
+  page.tick(warmEnd + .001);
   assert.equal(nodes['reveal-text'].textContent, '骗');
   assert.equal(nodes.afterword.hidden, true);
-  page.tick(19_900);
+  page.tick(afterwordStart - 1);
   assert.equal(nodes['reveal-text'].textContent, REVEAL);
-  page.tick(20_899);
   assert.equal(nodes.afterword.hidden, true);
-  page.tick(21_225);
-  assert.equal(nodes.afterword.style.opacity, '0.5');
+  page.tick(afterwordStart + 325);
+  near(nodes.afterword.style.opacity, .5);
   assert.equal(nodes['return-link'].hidden, true);
-  page.tick(21_825);
-  assert.equal(nodes['return-link'].style.opacity, '0.5');
-  page.tick(22_100);
+  page.tick(returnStart + 275);
+  near(nodes['return-link'].style.opacity, .5);
+  assert.equal(nodes['return-link'].getAttribute('tabindex'), '-1');
+  nodes['escape-link'].focus();
+  page.tick(returnEnd + .001);
   assert.equal(page.phase(), 'done');
-  assert.equal(nodes['return-link'].getAttribute('href'), './?open=1#letter');
-  assert.equal(nodes['return-link'].style.opacity, '1');
+  assert.equal(document.activeElement, nodes['return-link']);
+  assert.equal(nodes['escape-link'].hidden, true);
   assert.equal(frames.size, 0);
-  page.at(500); // Clock correction and repeated lifecycle events never rewind the scene.
+  page.at(500);
   window.dispatch('pageshow', { persisted: true });
   document.dispatch('visibilitychange');
   assert.equal(page.phase(), 'done');
@@ -153,22 +222,25 @@ test('one wall-clock progression clears, goes black, warms, types and fades in b
   assert.equal(frames.size, 0);
 });
 
-test('background visibility catches up without chaining or replaying missed stages', () => {
+test('visibility catch-up and resize use one frame and never extend deadlines', () => {
   const page = load();
   page.tick(1_200);
+  page.nodes['unease-text'].clientWidth = 640;
+  page.nodes['unease-text'].clientHeight = 348;
+  page.window.dispatch('resize');
+  assert.equal(page.frames.size, 1);
+  page.tick(1_201);
+  assert.equal(page.stack.children[0].style.height, `${348 / Math.floor(348 / (640 * .047 * 1.54))}px`);
   page.document.hidden = true;
   page.document.dispatch('visibilitychange');
   assert.equal(page.frames.size, 0);
-  page.at(18_500);
+  page.at(quietEnd + 1_800);
   page.document.hidden = false;
   page.document.dispatch('visibilitychange');
   assert.equal(page.phase(), 'warming');
-  assert.equal(page.nodes.warmth.style.opacity, '0.9');
+  near(page.nodes.warmth.style.opacity, .9);
   assert.equal(page.nodes.unease.removed, 1);
   assert.equal(page.frames.size, 1);
-  page.tick(25_000);
-  assert.equal(page.phase(), 'done');
-  assert.equal(page.frames.size, 0);
 });
 
 test('BFCache hides fear before a quick restore and catches up on a long absence', () => {
@@ -181,47 +253,74 @@ test('BFCache hides fear before a quick restore and catches up on a long absence
   page.window.dispatch('pageshow', { persisted: true });
   assert.equal(page.phase(), 'quiet');
   assert.equal(page.nodes.unease.removed, 1);
-  page.tick(2_300);
+  page.tick(2_301);
   assert.equal(page.phase(), 'warming');
 
   const late = load();
   late.tick(800);
   late.window.dispatch('pagehide', { persisted: true });
-  late.at(25_000);
+  late.at(returnEnd + 1_000);
   late.window.dispatch('pageshow', { persisted: true });
   assert.equal(late.phase(), 'done');
   assert.equal(late.nodes['reveal-text'].textContent, REVEAL);
 });
 
-test('the session is marked at the first view, repeat entries go straight to the ending', () => {
+test('first view claims the session; repeat entries show the ending and retain lite routing', () => {
   const first = load();
-  const second = load({ storage: first.storage, search: '?lite=1' });
+  const second = load({ storage: first.storage, search: '?a=b&lite=1' });
   assert.equal(second.phase(), 'done');
   assert.equal(second.nodes.unease.removed, 1);
   assert.equal(second.nodes['reveal-text'].textContent, REVEAL);
   assert.equal(second.nodes['return-link'].getAttribute('href'), './?open=1&lite=1#letter');
+  assert.equal(second.nodes['escape-link'].hidden, true);
   assert.equal(second.frames.size, 0);
-  assert.equal(load().phase(), 'fear');
   assert.equal(load({ blocked: true, type: 'reload' }).phase(), 'done');
   assert.equal(load({ blocked: true, type: 'back_forward' }).phase(), 'done');
-  assert.equal(load({ blocked: true }).phase(), 'fear');
+  assert.equal(load({ blocked: true }).phase(), 'fill');
 });
 
-test('reduced motion keeps text static and avoids fades and glitch, preserving the order', () => {
+test('escape uses native immediate navigation and permanently stops the animation, even on BFCache return', () => {
+  const page = load({ search: '?lite=1' });
+  const link = page.nodes['escape-link'];
+  assert.equal(link.hidden, false);
+  assert.equal(link.getAttribute('href'), './?open=1&lite=1#letter');
+  link.dispatch('click', { ctrlKey: true });
+  assert.equal(page.phase(), 'fill');
+  link.dispatch('click', { preventDefault() { assert.fail('native navigation should not be prevented'); } });
+  assert.equal(page.phase(), 'exited');
+  assert.equal(page.nodes.unease.hidden, true);
+  assert.equal(page.frames.size, 0);
+  page.window.dispatch('pagehide', { persisted: true });
+  page.at(returnEnd + 1_000);
+  page.window.dispatch('pageshow', { persisted: true });
+  page.document.dispatch('visibilitychange');
+  assert.equal(page.phase(), 'exited');
+  assert.equal(page.nodes.reveal.hidden, true);
+  assert.equal(page.nodes.warmth.style.opacity, '0');
+  assert.equal(page.frames.size, 0);
+});
+
+test('reduced motion uses static unrotated text, no scrolling or fades, and preserves the warm order', () => {
   const page = load({ reduced: true });
-  assert.equal(page.nodes['unease-text'].textContent, FEAR);
-  page.tick(3_050);
-  assert.equal(page.nodes['unease-text'].textContent, FEAR);
-  assert.equal(page.scene.dataset.glitch, 'false');
-  assert.equal(page.scene.style['--sway'], undefined);
-  page.tick(15_200);
+  const row = page.stack.children[0];
+  const initial = visible(row);
+  const offset = page.stack.style.transform;
+  assert.equal(initial, '看着你'.repeat(chars / 3));
+  assert.equal(row.children[0].style.transform, undefined);
+  assert.equal(row.children[1].className, 'unease-word');
+  page.tick(fillEnd + 3_000);
+  assert.equal(visible(page.stack.children[0]), initial);
+  assert.equal(page.stack.style.transform, offset);
+  page.tick(holdEnd + 100);
+  assert.equal(page.nodes.unease.style.opacity, '0');
+  page.tick(clearEnd);
   assert.equal(page.phase(), 'quiet');
-  page.tick(16_700);
+  page.tick(quietEnd + .001);
   assert.equal(page.nodes.warmth.style.opacity, '1');
-  page.tick(18_700);
+  page.tick(warmEnd + .001);
   assert.equal(page.nodes['reveal-text'].textContent, REVEAL);
-  page.tick(19_700);
+  page.tick(warmEnd + 1_000.001);
   assert.equal(page.nodes.afterword.style.opacity, '1');
-  page.tick(20_350);
+  page.tick(warmEnd + 1_650.001);
   assert.equal(page.nodes['return-link'].style.opacity, '1');
 });

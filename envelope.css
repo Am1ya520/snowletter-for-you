@@ -1,6 +1,18 @@
 /* The envelope is decorative; the real, selectable letter stays in document flow. */
+:root{--unseal-ease:cubic-bezier(.22,.72,.3,1)}
 .unsealing[hidden]{display:none}
-.unsealing{position:fixed;top:0;right:0;bottom:0;left:0;z-index:10;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#20364c,#071322 78%);overflow:hidden;--unseal-ease:cubic-bezier(.22,.72,.3,1)}
+.unsealing{position:fixed;top:0;right:0;bottom:0;left:0;z-index:10;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#20364c,#071322 78%);overflow:hidden}
+.open-button{transition:transform 200ms var(--unseal-ease)}
+.open-button.unseal-swipe-ready[aria-expanded='false']{touch-action:pan-y;touch-action:pan-y pinch-zoom;user-select:none;-webkit-user-select:none}
+.unseal-hint{display:none;margin:-5px 0 12px;color:#c1af8e;font-size:11px;letter-spacing:1px}
+.open-button.unseal-swipe-ready[aria-expanded='false']:not(:disabled) + .unseal-hint{display:block}
+.unsealing.unseal-preview{pointer-events:none}
+.unseal-preview .envelope{transform:translateX(var(--unseal-x,0px))}
+.unseal-preview .envelope-flap,.unseal-preview .envelope-sheet,.unseal-preview .envelope-wax span{animation:none}
+.unseal-preview.unseal-rebound .envelope{animation:unseal-rebound 260ms var(--unseal-ease) both}
+@keyframes unseal-rebound{0%{transform:translateX(var(--unseal-x,0px))}72%{transform:translateX(var(--unseal-overshoot,0px))}100%{transform:translateX(0)}}
+.unseal-commit .envelope{animation:unseal-center 400ms var(--unseal-ease) both}
+@keyframes unseal-center{from{transform:translateX(var(--unseal-release-x,0px))}to{transform:translateX(0)}}
 .envelope{position:relative;width:74vw;max-width:340px;height:46vw;max-height:210px;perspective:850px}
 .envelope-back,.envelope-flap,.envelope-pocket{position:absolute;top:0;right:0;bottom:0;left:0;border-radius:4px}
 .envelope-back{background:#bea47b;box-shadow:0 18px 55px #0007}
@@ -19,10 +31,33 @@
 @keyframes wax-left{0%,24%{transform:translate(0)}72%{opacity:1}100%{opacity:0;transform:translate(-15px,12px) rotate(-19deg)}}
 @keyframes wax-right{0%,24%{transform:translate(0)}72%{opacity:1}100%{opacity:0;transform:translate(14px,11px) rotate(21deg)}}
 @keyframes envelope-flap{0%{transform:rotateX(0)}100%{transform:rotateX(158deg)}}
-@keyframes envelope-paper{0%{transform:translateY(0) rotateX(11deg)}42%{z-index:1;transform:translateY(-91%) rotateX(13deg)}47%{z-index:5;transform:translateY(-96%) rotateX(11deg)}100%{z-index:5;transform:translateY(-10%) scale(1.23) rotateX(0)}}
+@keyframes envelope-paper{0%{transform:translateY(0) rotateX(11deg)}42%{transform:translateY(-91%) rotateX(13deg)}47%{transform:translateY(-96%) rotateX(11deg)}100%{transform:translateY(-10%) scale(1.23) rotateX(0)}}
+.unseal-layered .envelope-sheet{animation:envelope-paper 820ms 950ms var(--unseal-ease) both,envelope-paper-back 820ms 950ms var(--unseal-ease) both}
+.unseal-layered .envelope-sheet-front{z-index:5;animation:envelope-paper 820ms 950ms var(--unseal-ease) both,envelope-paper-front 820ms 950ms var(--unseal-ease) both}
+.unseal-layered.unseal-preview .envelope-sheet{animation:none}
+.unseal-preview .envelope-sheet-front{opacity:0}
+@keyframes envelope-paper-back{0%,42%{opacity:1}47%,100%{opacity:0}}
+@keyframes envelope-paper-front{0%,42%{opacity:0}47%,100%{opacity:1}}
+.letter.letter-reveal > p,.letter.letter-reveal > h2,.letter.letter-reveal > .signature,.letter.letter-reveal > .letter-extra{animation:letter-paragraph 360ms var(--reveal-delay,0ms) var(--unseal-ease) backwards}
+.letter-reveal > :nth-child(3){--reveal-delay:60ms}
+.letter-reveal > :nth-child(4){--reveal-delay:120ms}
+.letter-reveal > :nth-child(5){--reveal-delay:180ms}
+.letter-reveal > :nth-child(6){--reveal-delay:240ms}
+.letter-reveal > :nth-child(7){--reveal-delay:300ms}
+.letter-reveal > :nth-child(8){--reveal-delay:360ms}
+.letter-reveal > :nth-child(9){--reveal-delay:420ms}
+.letter-reveal > :nth-child(10){--reveal-delay:480ms}
+.letter-reveal > :nth-child(11){--reveal-delay:540ms}
+@keyframes letter-paragraph{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
 .letter-extra{text-align:center;margin-top:15px}
 .letter-extra a{display:inline-flex;min-height:44px;padding:0 14px;align-items:center;color:#536978;text-decoration:underline;text-underline-offset:4px;font-size:12px}
 .letter-extra a:focus-visible{outline-color:#536978}
-body.to-second::after{content:'';position:fixed;inset:0;z-index:20;background:#000;animation:to-black 150ms ease-out both;pointer-events:none}
+body.to-second::after{content:'';position:fixed;inset:0;z-index:20;background:#000;animation:to-black 150ms var(--unseal-ease) both;pointer-events:none}
 @keyframes to-black{from{opacity:0}to{opacity:1}}
-@media(prefers-reduced-motion:reduce){.unsealing{display:none}body.to-second::after{animation:none}}
+body.lite .letter.letter-reveal > *{animation:none}
+@media(prefers-reduced-motion:reduce){
+  .unsealing,.open-button.unseal-swipe-ready[aria-expanded='false']:not(:disabled) + .unseal-hint{display:none}
+  .open-button{transition:none}
+  .open-button:hover{transform:none}
+  body.to-second::after,.letter.letter-reveal > *{animation:none}
+}
