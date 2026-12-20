@@ -1,0 +1,28 @@
+/* The envelope is decorative; the real, selectable letter stays in document flow. */
+.unsealing[hidden]{display:none}
+.unsealing{position:fixed;top:0;right:0;bottom:0;left:0;z-index:10;display:flex;align-items:center;justify-content:center;background:radial-gradient(ellipse at center,#20364c,#071322 78%);overflow:hidden;--unseal-ease:cubic-bezier(.22,.72,.3,1)}
+.envelope{position:relative;width:74vw;max-width:340px;height:46vw;max-height:210px;perspective:850px}
+.envelope-back,.envelope-flap,.envelope-pocket{position:absolute;top:0;right:0;bottom:0;left:0;border-radius:4px}
+.envelope-back{background:#bea47b;box-shadow:0 18px 55px #0007}
+.envelope-flap{z-index:3;background:linear-gradient(165deg,#f2e1bd,#ba986b);clip-path:polygon(0 0,100% 0,50% 68%);transform-origin:center top;animation:envelope-flap 550ms 400ms var(--unseal-ease) both}
+.envelope-pocket{z-index:2;background:linear-gradient(155deg,#d8bd92,#efdbb4 55%,#c7a678);clip-path:polygon(0 7%,50% 63%,100% 7%,100% 100%,0 100%)}
+.envelope-sheet{position:absolute;z-index:1;top:8%;left:7%;width:86%;height:84%;padding:10%;border-radius:2px;background:linear-gradient(125deg,#fff9e9,#e5e4db);color:#7b5a3c;text-align:center;transform-origin:center;animation:envelope-paper 820ms 950ms var(--unseal-ease) both}
+.envelope-sheet span{font:clamp(8px,2.7vw,11px) Arial,sans-serif;letter-spacing:2px}
+.envelope-sheet b{display:block;margin:5% auto;color:#9f774d;font-weight:400;font-size:22px;line-height:1}
+.envelope-sheet i{display:block;height:1px;width:64%;margin:4% auto;background:#bfa78180}
+.envelope-sheet i:last-child{width:42%}
+.envelope-wax{position:absolute;z-index:4;top:63%;left:50%;width:42px;height:42px;transform:translate(-50%,-50%);color:#f2d29e}
+.envelope-wax span{position:absolute;inset:0;border-radius:46% 53% 49% 54%;background:radial-gradient(circle at 34% 26%,#b5645d,#702c38 72%);border:2px solid #7e3840;text-align:center;font:22px/38px Georgia,serif}
+.envelope-wax span::before{content:'✧'}
+.envelope-wax span:first-child{clip-path:polygon(0 0,56% 0,45% 31%,57% 42%,43% 68%,51% 100%,0 100%);animation:wax-left 400ms var(--unseal-ease) both}
+.envelope-wax span:last-child{clip-path:polygon(55% 0,100% 0,100% 100%,50% 100%,42% 68%,56% 42%,44% 31%);animation:wax-right 400ms var(--unseal-ease) both}
+@keyframes wax-left{0%,24%{transform:translate(0)}72%{opacity:1}100%{opacity:0;transform:translate(-15px,12px) rotate(-19deg)}}
+@keyframes wax-right{0%,24%{transform:translate(0)}72%{opacity:1}100%{opacity:0;transform:translate(14px,11px) rotate(21deg)}}
+@keyframes envelope-flap{0%{transform:rotateX(0)}100%{transform:rotateX(158deg)}}
+@keyframes envelope-paper{0%{transform:translateY(0) rotateX(11deg)}42%{z-index:1;transform:translateY(-91%) rotateX(13deg)}47%{z-index:5;transform:translateY(-96%) rotateX(11deg)}100%{z-index:5;transform:translateY(-10%) scale(1.23) rotateX(0)}}
+.letter-extra{text-align:center;margin-top:15px}
+.letter-extra a{display:inline-flex;min-height:44px;padding:0 14px;align-items:center;color:#536978;text-decoration:underline;text-underline-offset:4px;font-size:12px}
+.letter-extra a:focus-visible{outline-color:#536978}
+body.to-second::after{content:'';position:fixed;inset:0;z-index:20;background:#000;animation:to-black 150ms ease-out both;pointer-events:none}
+@keyframes to-black{from{opacity:0}to{opacity:1}}
+@media(prefers-reduced-motion:reduce){.unsealing{display:none}body.to-second::after{animation:none}}

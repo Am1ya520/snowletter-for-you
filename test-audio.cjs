@@ -45,7 +45,7 @@ class ElementStub extends EventTargetStub {
 
 function createApp({ search = '', bridge = false, behaviors = [] } = {}) {
   const ids = ['letter', 'open-letter', 'soundtrack', 'music', 'audio-status',
-    'close-letter', 'lite-link', 'tree', 'snowfield'];
+    'close-letter', 'lite-link', 'tree', 'snowfield', 'unsealing', 'letter2-link'];
   const elements = Object.fromEntries(ids.map((id) => [id, new ElementStub()]));
   const document = new EventTargetStub();
   document.body = new ElementStub();

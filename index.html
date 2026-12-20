@@ -5,7 +5,7 @@
 <meta name="theme-color" content="#071322"><meta name="description" content="有些话，想借一场雪，慢慢说给你听。一封只为你亮起的冬夜来信。">
 <title>寄你一场雪 · A Letter for You</title>
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'%3E%3Ctext y='.9em' font-size='80'%3E%E2%9C%A6%3C/text%3E%3C/svg%3E">
-<link rel="stylesheet" href="styles.css"><script defer src="demo/02/js/love.js"></script><script defer src="app.js"></script>
+<link rel="stylesheet" href="styles.css"><link rel="stylesheet" href="envelope.css?v=2"><script defer src="demo/02/js/love.js"></script><script defer src="app.js?v=2"></script>
 </head>
 <body>
 <canvas id="snowfield" aria-hidden="true"></canvas>
@@ -16,10 +16,20 @@
 <div class="art" role="img" aria-label="深蓝雪夜中，一棵由银色树枝、星光与心形微光组成的树"><div class="halo"></div><span class="star" aria-hidden="true">✦</span><canvas id="tree" width="740" height="800" aria-hidden="true"></canvas><div class="ground"></div><p class="art-caption">If winter has a wish, it's you.</p></div>
 <div class="bottom-note"><span>01 / A LETTER THAT FOUND YOU</span><span>每一片雪，都是想见你的形状。</span></div>
 </section>
+<div id="unsealing" class="unsealing" aria-hidden="true" hidden>
+  <div class="envelope">
+    <div class="envelope-back"></div>
+    <div class="envelope-flap"></div>
+    <div class="envelope-sheet"><span>FOR YOU, ALWAYS</span><b>✧</b><i></i><i></i></div>
+    <div class="envelope-pocket"></div>
+    <div class="envelope-wax"><span></span><span></span></div>
+  </div>
+</div>
 <section id="letter" class="letter" aria-labelledby="letter-title" hidden tabindex="-1">
 <div class="letter-top"><span>FOR YOU, ALWAYS</span><span aria-hidden="true">✧</span><button id="close-letter" class="quiet-button" aria-label="收起信件">收起 ×</button></div>
 <p class="salutation">致我心里特别的你：</p><h2 id="letter-title">原来，喜欢是这样的。</h2>
 <p>是遇见有趣的事，第一反应是想讲给你听；<br>是走过热闹的街，也会想起你的声音。</p><p>是原本觉得普通的一天，<br>因为你的出现，忽然有了值得记住的细节。</p><p>我不想借雪说一个太盛大的故事。<br>只是认真地告诉你——</p><p class="confession">我喜欢你。<br><span>想和你，不止这个冬天。</span></p><p>如果你也愿意，下次我们一起散步吧。<br>不用走得很远，慢慢走就好。</p><div class="signature">一个想靠近你的人 <span>♡</span></div><p class="postscript">P.S. 这封信没有倒计时，你可以按自己的心意回答。</p>
+<div class="letter-extra"><a id="letter2-link" href="./letter2.html">不要点开</a></div>
 </section>
 <noscript><section class="no-script">我喜欢你，想和你不止这个冬天。愿这封信，给你一点温柔的勇气。</section></noscript>
 </main>

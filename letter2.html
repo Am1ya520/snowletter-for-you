@@ -1,0 +1,33 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <title>第二封信 · 寄你一场雪</title>
+  <link rel="stylesheet" href="./letter2.css">
+  <script defer src="./letter2.js"></script>
+</head>
+<body>
+  <main class="scene">
+    <p id="unease" class="unease" hidden>
+      <span class="sr-only">我会一直看着你。看着你看着你……</span>
+      <span id="unease-text" aria-hidden="true"></span>
+    </p>
+    <div id="warmth" class="warmth" aria-hidden="true"></div>
+    <section id="reveal" class="reveal" aria-labelledby="reveal-heading" hidden>
+      <span class="seal" aria-hidden="true">✧</span>
+      <h1 id="reveal-heading" aria-label="骗你的啦，逗你玩的"><span id="reveal-text" aria-hidden="true"></span></h1>
+      <p id="afterword" class="afterword" hidden>不过我是真的会一直看着你哦</p>
+      <a id="return-link" class="return-link" href="./?open=1#letter" hidden>回到第一封信 <span aria-hidden="true">↗</span></a>
+    </section>
+    <noscript>
+      <section class="reveal fallback">
+        <span class="seal" aria-hidden="true">✧</span>
+        <h1>骗你的啦，逗你玩的</h1>
+        <p class="afterword">不过我是真的会一直看着你哦</p>
+        <a class="return-link" href="./?open=1#letter">回到第一封信 <span aria-hidden="true">↗</span></a>
+      </section>
+    </noscript>
+  </main>
+</body>
+</html>

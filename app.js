@@ -2,7 +2,8 @@
  * Heart, Point and Branch are supplied by the unchanged upstream love.js. */
 (function () {
   'use strict';
-  var lite = new URLSearchParams(location.search).get('lite') === '1';
+  var params = new URLSearchParams(location.search);
+  var lite = params.get('lite') === '1';
   var reduced = window.matchMedia('(prefers-reduced-motion: reduce)').matches;
   var letter = document.getElementById('letter');
   var open = document.getElementById('open-letter');
@@ -37,21 +38,105 @@
   document.addEventListener('WeixinJSBridgeReady', tryPlay, false);
   document.addEventListener('YixinJSBridgeReady', tryPlay, false);
   if (window.WeixinJSBridge) tryPlay();
-  open.addEventListener('click', function () {
+  var envelope = document.getElementById('unsealing');
+  var second = document.getElementById('letter2-link');
+  var opening = false;
+  var sealTimeout;
+  var leaving = false;
+  var transitionTimeout;
+  var canAnimate = !reduced && !lite && window.CSS && typeof window.CSS.supports === 'function' &&
+    window.CSS.supports('clip-path', 'polygon(0 0, 100% 0, 50% 100%)');
+
+  function reveal(scroll) {
     letter.hidden = false;
     open.setAttribute('aria-expanded', 'true');
-    tryPlay();
-    letter.scrollIntoView({ behavior: reduced || lite ? 'auto' : 'smooth', block: 'start' });
+    if (!scroll) return;
     letter.focus({ preventScroll: true });
+    // Explicit positioning avoids smooth-scroll races in mobile WebViews.
+    if (typeof window.scrollTo === 'function' && window.getComputedStyle) {
+      var root = document.documentElement;
+      var previous = root.style.scrollBehavior;
+      root.style.scrollBehavior = 'auto';
+      window.scrollTo(0, letter.getBoundingClientRect().top + window.pageYOffset - 16);
+      root.style.scrollBehavior = previous;
+    } else letter.scrollIntoView({ behavior: 'auto', block: 'start' });
+  }
+  function finishOpening() {
+    if (!opening) return;
+    opening = false;
+    clearTimeout(sealTimeout);
+    envelope.hidden = true;
+    reveal(true);
+    open.disabled = false;
+  }
+  function sealSound() {
+    var AudioContext = window.AudioContext || window.webkitAudioContext;
+    if (!AudioContext || userPaused) return;
+    // Optional synthesized crack. Never make playback a prerequisite for reading.
+    try {
+      var sound = new AudioContext();
+      var cleanup = setTimeout(closeSound, 800);
+      var resume = sound.resume();
+      if (resume && resume.catch) resume.catch(function () {});
+      var length = Math.floor(sound.sampleRate * 0.09);
+      var buffer = sound.createBuffer(1, length, sound.sampleRate);
+      var data = buffer.getChannelData(0);
+      for (var i = 0; i < length; i++) data[i] = (Math.random() * 2 - 1) * Math.pow(1 - i / length, 4) * 0.16;
+      var crack = sound.createBufferSource();
+      crack.buffer = buffer;
+      crack.connect(sound.destination);
+      function closeSound() {
+        try {
+          if (sound.state !== 'closed') {
+            var closed = sound.close();
+            if (closed && closed.catch) closed.catch(function () {});
+          }
+        } catch (e) { /* Silent fallback. */ }
+      }
+      crack.onended = function () { clearTimeout(cleanup); closeSound(); };
+      crack.start(sound.currentTime + 0.1);
+    } catch (e) { /* Unsupported or blocked audio: the animation still runs. */ }
+  }
+  envelope.addEventListener('animationend', function (event) {
+    if (event.animationName === 'envelope-paper') finishOpening();
+  });
+  document.addEventListener('visibilitychange', function () { if (document.hidden) finishOpening(); });
+  open.addEventListener('click', function () {
+    tryPlay();
+    if (opening) return;
+    if (!canAnimate || !letter.hidden) { reveal(true); return; }
+    opening = true;
+    open.disabled = true;
+    envelope.hidden = false;
+    sealTimeout = setTimeout(finishOpening, 1950);
+    sealSound();
   });
   document.getElementById('close-letter').addEventListener('click', function () {
     letter.hidden = true; open.setAttribute('aria-expanded', 'false'); open.focus();
   });
+  second.addEventListener('click', function (event) {
+    if (event.defaultPrevented || event.button > 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
+    if (reduced || lite) return;
+    event.preventDefault();
+    if (leaving) return;
+    leaving = true;
+    document.body.classList.add('to-second');
+    transitionTimeout = setTimeout(function () { location.assign(second.href); }, 190);
+  });
+  window.addEventListener('pageshow', function () {
+    if (!leaving) return;
+    clearTimeout(transitionTimeout);
+    leaving = false;
+    document.body.classList.remove('to-second');
+  });
   if (lite) {
-    document.body.classList.add('lite'); letter.hidden = false; open.setAttribute('aria-expanded', 'true');
+    document.body.classList.add('lite');
     document.getElementById('lite-link').textContent = '返回雪夜版';
     document.getElementById('lite-link').href = './';
+    second.href = './letter2.html?lite=1';
   }
+  if (params.get('open') === '1' || location.hash === '#letter') reveal(true);
+  else if (lite) reveal(false);
   var canvas = document.getElementById('tree');
   var ctx = canvas.getContext('2d');
   if (ctx && window.Branch && window.Heart) {
