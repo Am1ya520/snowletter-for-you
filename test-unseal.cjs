@@ -40,6 +40,8 @@ function setup({ search = '', reduced = false, supports = true, showOnOpen = fal
   envelope.querySelector = selector => ({ '.envelope': cover, '.envelope-sheet': sheet })[selector];
   window.CSS = { supports: () => supports };
   window.PointerEvent = function PointerEvent() {};
+  window.innerWidth = 390;
+  cover.offsetWidth = 288;
   window.location = { search };
   const motion = new Target();
   motion.matches = reduced;
@@ -88,6 +90,7 @@ function setup({ search = '', reduced = false, supports = true, showOnOpen = fal
 
 {
   const t = setup({ showOnOpen: true });
+  t.window.innerWidth = 800;
   t.start();
   t.move(67, 3);
   t.end(68, 3);
@@ -154,6 +157,15 @@ for (const options of [{ search: '?lite=1' }, { reduced: true }, { supports: fal
   assert.equal(t.opened.length, 0);
   assert.equal(t.envelope.hidden, true);
   t.open.emit('click', { detail: 1 });
+  assert.equal(t.opened.length, 1);
+}
+
+{
+  const t = setup({ showOnOpen: true });
+  t.start({ pointerType: 'touch', clientX: 0 });
+  t.move(105, 2, { pointerType: 'touch' });
+  assert.ok(parseFloat(t.cover.style.get('--unseal-x')) <= 45, 'mobile preview must not clip the envelope');
+  t.end(105, 2, { pointerType: 'touch' });
   assert.equal(t.opened.length, 1);
 }
 

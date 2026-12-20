@@ -82,6 +82,7 @@
           preview = true;
           envelope.classList.add('unseal-preview');
           envelope.hidden = false;
+          gesture.travel = Math.max(0, (window.innerWidth - cover.offsetWidth) / 2 - 8);
           if (open.setPointerCapture && event.type === 'pointermove') {
             try { open.setPointerCapture(gesture.id); } catch (error) { /* Window listeners still track it. */ }
           }
@@ -91,7 +92,7 @@
       }
       if (gesture.axis !== 'x') return;
       // Resist pulls in the wrong direction and cap the movement so the cover stays in view.
-      gesture.offset = dx < 0 ? Math.max(dx * 0.3, -30) : Math.min(dx, 112);
+      gesture.offset = dx < 0 ? Math.max(dx * 0.3, -Math.min(30, gesture.travel)) : Math.min(dx, gesture.travel, 112);
       cover.style.setProperty('--unseal-x', gesture.offset + 'px');
       if (event.type === 'pointermove' && event.cancelable) event.preventDefault();
     }

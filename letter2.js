@@ -11,7 +11,7 @@
   var QUIET_MS = 1500;
   var WARM_MS = 2000;
   var TYPE_STEP = 150;
-  var SEEN_KEY = 'snowletter:letter2:v3:seen';
+  var OPENING_WORD = '我会一直看着你';
 
   var unease = document.getElementById('unease');
   var scene = unease.parentElement;
@@ -27,17 +27,20 @@
   returnLink.setAttribute('href', route);
   escapeLink.setAttribute('href', route);
 
-  // Claim the sequence before the first frame, including reloads during act one.
+  // Isolate replay protection to the browser history entry, not the whole WebView.
   var timing = window.performance;
   var entries = timing && timing.getEntriesByType && timing.getEntriesByType('navigation');
   var navigation = entries && entries[0] && entries[0].type;
   var seen = navigation === 'reload' || navigation === 'back_forward';
   try {
-    var storage = window.sessionStorage;
-    seen = storage.getItem(SEEN_KEY) === '1' || seen;
-    storage.setItem(SEEN_KEY, '1');
+    var history = window.history;
+    var state = history.state || {};
+    var playedEntry = state.snowletterPlayed === true;
+    state.snowletterPlayed = true;
+    history.replaceState(state, '');
+    seen = playedEntry;
   } catch (e) {
-    // If storage is blocked, navigation type and the document's own clock still work.
+    // Navigation type and the in-document clock still cover older WebViews.
   }
 
   function measure() {
@@ -49,6 +52,10 @@
     return { font: font, rows: rows, columns: columns, lineHeight: height / rows };
   }
 
+  function firstRowWords(columns) { return Math.max(1, columns - 1); }
+  function rowLength(id, columns) {
+    return id === 0 ? OPENING_WORD.length + (firstRowWords(columns) - 1) * WORD.length : columns * WORD.length;
+  }
   function unit(n) { return Math.max(0, Math.min(1, n)); }
   function bezier(t, a, b) {
     var u = 1 - t;
@@ -81,12 +88,11 @@
   var returnEnd = 0;
   function prepareTimeline() {
     layout = measure();
-    var chars = layout.columns * WORD.length;
     for (var row = 0; row < layout.rows; row++) {
       // The first row is 200 ms/character, and each next row approaches 10 ms.
       var step = 10 + 190 * Math.pow(.78, row);
       rowSteps.push(step);
-      rowStarts.push(rowStarts[row] + chars * step);
+      rowStarts.push(rowStarts[row] + rowLength(row, layout.columns) * step);
     }
     fillEnd = rowStarts[layout.rows];
     rollEnd = fillEnd + ROLL_MS;
@@ -117,7 +123,9 @@
     var chars = [];
     element.className = 'unease-line';
     element.style.height = viewport.lineHeight + 'px';
-    for (var col = 0; col < viewport.columns; col++) {
+    var words = id === 0 ? firstRowWords(viewport.columns) : viewport.columns;
+    for (var col = 0; col < words; col++) {
+      var wordText = id === 0 && col === 0 ? OPENING_WORD : WORD;
       var word = document.createElement('span');
       var reduced = motion.matches;
       word.className = 'unease-word' + (!reduced && (id + col) % 2 ? ' is-red' : '');
@@ -127,10 +135,11 @@
         word.style.transform = 'rotate(' + ((noise(id, col, 10521) - .5) * 6).toFixed(2) + 'deg)';
         word.style.opacity = (.76 + noise(id, col, 45756) * .22).toFixed(2);
       }
-      for (var index = 0; index < WORD.length; index++) {
+      if (wordText === OPENING_WORD) word.style.flexGrow = String(OPENING_WORD.length / WORD.length);
+      for (var index = 0; index < wordText.length; index++) {
         var char = document.createElement('span');
         char.className = 'unease-character';
-        char.textContent = WORD.charAt(index);
+        char.textContent = wordText.charAt(index);
         word.appendChild(char);
         chars.push(char);
       }
@@ -187,21 +196,24 @@
     if (motion.matches) {
       last = 0;
       offset = (viewport.rows - 1) / 2;
-      typeRow(0, chars);
+      typeRow(0, rowLength(0, viewport.columns));
     } else if (time < fillEnd) {
       var sourceRow = 0;
       while (time >= rowStarts[sourceRow + 1]) sourceRow++;
-      var logicalChars = layout.columns * WORD.length;
+      var logicalChars = rowLength(sourceRow, layout.columns);
       var within = 1 + Math.floor((time - rowStarts[sourceRow]) / rowSteps[sourceRow]);
       var filled = (sourceRow + unit(within / logicalChars)) / layout.rows * viewport.rows;
       last = Math.min(viewport.rows - 1, Math.ceil(filled) - 1);
-      for (id = 0; id <= last; id++) typeRow(id, Math.min(chars, Math.ceil((filled - id) * chars - 1e-7)));
+      for (id = 0; id <= last; id++) {
+        var len = rowLength(id, viewport.columns);
+        typeRow(id, Math.min(len, Math.ceil((filled - id) * len - 1e-7)));
+      }
     } else {
       var roll = Math.min(ROLL_ROWS, (time - fillEnd) / ROLL_STEP);
       var passed = Math.floor(roll);
       first = passed;
       last = first + viewport.rows - 1;
-      for (id = first; id <= last; id++) typeRow(id, chars);
+      for (id = first; id <= last; id++) typeRow(id, rowLength(id, viewport.columns));
       if (passed < ROLL_ROWS) {
         var progress = roll - passed;
         // Shift one row per step; the incoming row types from the bottom as space opens.

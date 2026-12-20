@@ -18,7 +18,7 @@ const font = width * .047;
 const rows = Math.floor(height / (font * 1.54));
 const chars = Math.floor(width / (font * 3.46)) * 3;
 const step = (r) => 10 + 190 * .78 ** r;
-const startOf = (r) => Array.from({ length: r }, (_, i) => chars * step(i)).reduce((a, b) => a + b, 0);
+const startOf = (r) => Array.from({ length: r }, (_, i) => (chars + (i === 0 ? 1 : 0)) * step(i)).reduce((a, b) => a + b, 0);
 const fillEnd = startOf(rows);
 const rollEnd = fillEnd + 4_000;
 const holdEnd = rollEnd + 1_000;
@@ -61,7 +61,7 @@ function element(tag = '', document) {
   };
 }
 
-function load({ storage = new Map(), blocked = false, type = 'navigate', search = '', reduced = false } = {}) {
+function load({ storage = new Map(), blocked = false, type = 'navigate', search = '', reduced = false, entry = { state: null } } = {}) {
   const nodes = {};
   const scene = element();
   scene.dataset = {};
@@ -79,6 +79,7 @@ function load({ storage = new Map(), blocked = false, type = 'navigate', search 
   let nextFrame = 1;
   const window = Object.assign(events(), {
     location: { search },
+    history: { get state() { return entry.state; }, replaceState(value) { entry.state = value; } },
     performance: { getEntriesByType: () => [{ type }] },
     matchMedia: () => preference,
     requestAnimationFrame(callback) { frames.set(nextFrame, callback); return nextFrame++; },
@@ -92,7 +93,7 @@ function load({ storage = new Map(), blocked = false, type = 'navigate', search 
   });
   vm.runInNewContext(script, { Date: { now: () => clock }, window, document }, { filename: 'letter2.js' });
   return {
-    nodes, scene, frames, storage, document, window, preference, phase: () => scene.dataset.phase,
+    nodes, scene, frames, storage, entry, document, window, preference, phase: () => scene.dataset.phase,
     stack: nodes['unease-text'].children[0],
     at(ms) { clock = ms; },
     tick(ms) {
@@ -112,10 +113,10 @@ function visible(line) {
 const near = (actual, expected) => assert.ok(Math.abs(Number(actual) - expected) < 1e-6, `${actual} != ${expected}`);
 
 // First paint is black even before either asset loads. The original letter is still reachable without scripting.
-test('mobile metadata, relative v3 asset URLs, black first paint, no-script link and accessible escape', () => {
+test('mobile metadata, versioned relative asset URLs, black first paint, no-script link and accessible escape', () => {
   assert.match(html, /name="viewport"[^>]*width=device-width/);
-  assert.match(html, /href="\.\/letter2\.css\?v=3"/);
-  assert.match(html, /src="\.\/letter2\.js\?v=3"/);
+  assert.match(html, /href="\.\/letter2\.css\?v=3.1"/);
+  assert.match(html, /src="\.\/letter2\.js\?v=3.1"/);
   assert.match(html, /<style>html, body \{ background: #000; \}<\/style>[\s\S]*<link/);
   assert.match(html, /<noscript>[\s\S]*href="\.\/\?open=1#letter"[\s\S]*<\/noscript>/);
   assert.match(html, /id="escape-link"[^>]*href="\.\/\?open=1#letter"/);
@@ -130,20 +131,20 @@ test('fills from the top at 200 ms/character, accelerates by row, and styles wor
   const { stack } = page;
   assert.equal(page.phase(), 'fill');
   assert.equal(stack.children.length, 1);
-  assert.equal(visible(stack.children[0]), '看');
+  assert.equal(visible(stack.children[0]), '我');
   const original = stack.children[0].children[0];
   const originalStyle = { ...original.style };
   assert.equal(original.className, 'unease-word');
   assert.equal(stack.children[0].children[1].className, 'unease-word is-red');
   assert.notDeepEqual(originalStyle, stack.children[0].children[1].style);
   page.tick(199);
-  assert.equal(visible(stack.children[0]), '看');
+  assert.equal(visible(stack.children[0]), '我');
   page.tick(200);
-  assert.equal(visible(stack.children[0]), '看着');
+  assert.equal(visible(stack.children[0]), '我会');
   page.tick(400);
-  assert.equal(visible(stack.children[0]), '看着你');
+  assert.equal(visible(stack.children[0]), '我会一');
   page.tick(startOf(1));
-  assert.equal(visible(stack.children[0]), '看着你'.repeat(chars / 3));
+  assert.equal(visible(stack.children[0]), '我会一直看着你' + '看着你'.repeat(chars / 3 - 2));
   assert.equal(visible(stack.children[1]), '看');
   page.tick(startOf(1) + step(1) + .001);
   assert.equal(visible(stack.children[1]), '看着');
@@ -265,17 +266,30 @@ test('BFCache hides fear before a quick restore and catches up on a long absence
   assert.equal(late.nodes['reveal-text'].textContent, REVEAL);
 });
 
-test('first view claims the session; repeat entries show the ending and retain lite routing', () => {
+test('fresh entry replays in the same WebView and retains lite routing', () => {
   const first = load();
-  const second = load({ storage: first.storage, search: '?a=b&lite=1' });
+  const reopened = load({ storage: first.storage, search: '?lite=1', type: 'reload' });
+  assert.equal(reopened.phase(), 'fill');
+  assert.equal(reopened.nodes['escape-link'].getAttribute('href'), './?open=1&lite=1#letter');
+});
+
+test('opening line types the complete phrase', () => {
+  const page = load();
+  page.tick(1200);
+  assert.equal(visible(page.stack.children[0]), '我会一直看着你');
+});
+
+test('same history entry shows ending without affecting other entries', () => {
+  const first = load();
+  const second = load({ entry: first.entry, search: '?a=b&lite=1' });
   assert.equal(second.phase(), 'done');
   assert.equal(second.nodes.unease.removed, 1);
   assert.equal(second.nodes['reveal-text'].textContent, REVEAL);
   assert.equal(second.nodes['return-link'].getAttribute('href'), './?open=1&lite=1#letter');
   assert.equal(second.nodes['escape-link'].hidden, true);
   assert.equal(second.frames.size, 0);
-  assert.equal(load({ blocked: true, type: 'reload' }).phase(), 'done');
-  assert.equal(load({ blocked: true, type: 'back_forward' }).phase(), 'done');
+  assert.equal(load({ blocked: true, type: 'reload' }).phase(), 'fill');
+  assert.equal(load({ blocked: true, type: 'back_forward', entry: first.entry }).phase(), 'done');
   assert.equal(load({ blocked: true }).phase(), 'fill');
 });
 
@@ -305,7 +319,7 @@ test('reduced motion uses static unrotated text, no scrolling or fades, and pres
   const row = page.stack.children[0];
   const initial = visible(row);
   const offset = page.stack.style.transform;
-  assert.equal(initial, '看着你'.repeat(chars / 3));
+  assert.equal(initial, '我会一直看着你' + '看着你'.repeat(chars / 3 - 2));
   assert.equal(row.children[0].style.transform, undefined);
   assert.equal(row.children[1].className, 'unease-word');
   page.tick(fillEnd + 3_000);

@@ -138,7 +138,7 @@
     document.body.classList.add('lite');
     document.getElementById('lite-link').textContent = '返回雪夜版';
     document.getElementById('lite-link').href = './';
-    second.href = './letter2.html?lite=1';
+    second.href = './letter2.html?v=3.1&lite=1';
   }
   if (params.get('open') === '1' || location.hash === '#letter') reveal(true);
   else if (lite) reveal(false);
