@@ -63,7 +63,6 @@
 
     function start(event) {
       if (!event.isPrimary || event.button !== 0 || gesture) return;
-      suppressClickUntil = 0; // A distinct tap/click must never inherit the previous drag's guard.
       if (!enabled() || !letter.hidden || open.disabled || (!envelope.hidden && !preview)) return;
       resetCommit();
       gesture = { id: event.pointerId, x: event.clientX, y: event.clientY, axis: null, offset: 0 };
@@ -83,9 +82,8 @@
           envelope.classList.add('unseal-preview');
           envelope.hidden = false;
           gesture.travel = Math.max(0, (window.innerWidth - cover.offsetWidth) / 2 - 8);
-          if (open.setPointerCapture && event.type === 'pointermove') {
-            try { open.setPointerCapture(gesture.id); } catch (error) { /* Window listeners still track it. */ }
-          }
+          // Leave implicit touch capture on the original hit target. Window listeners
+          // already track release; transferring capture mid-gesture can cancel the swipe.
         } else if (vertical >= horizontal * AXIS_RATIO || Math.max(horizontal, vertical) >= LOCK * 2) {
           gesture.axis = 'y'; // Give vertical and ambiguous diagonal gestures to the browser.
         }
@@ -142,17 +140,28 @@
     }
 
     function cancel(event) {
+      // Touch implicitly captures on the inner label; transferring to the button
+      // bubbles lostpointercapture from that label, not from the button itself.
+      if (event.type === 'lostpointercapture' && event.target !== open) return;
       if (gesture && event.pointerId === gesture.id) cancelGesture(true);
     }
 
     function blur() { cancelGesture(false); resetPreview(); }
 
+    function newPointer(event) {
+      if (!gesture && event.isPrimary !== false) suppressClickUntil = 0;
+    }
+
+    function guardClick(event) {
+      // Capture before any handler, including a link hit after the letter has scrolled into view.
+      if (event.detail === 0 || Date.now() >= suppressClickUntil) return;
+      event.preventDefault();
+      event.stopImmediatePropagation();
+    }
+
     function click(event) {
-      if (event.detail !== 0 && Date.now() < suppressClickUntil) {
-        event.preventDefault();
-        event.stopImmediatePropagation();
-        return;
-      }
+      guardClick(event);
+      if (event.defaultPrevented) return;
       blur();
       if (envelope.hidden) resetCommit();
       onOpen(event);
@@ -161,6 +170,8 @@
     open.addEventListener('click', click);
     if (supported) {
       syncMotion();
+      window.addEventListener('pointerdown', newPointer, true);
+      window.addEventListener('click', guardClick, true);
       open.addEventListener('pointerdown', start);
       open.addEventListener('lostpointercapture', cancel);
       window.addEventListener('pointermove', track, { passive: false });
@@ -178,6 +189,8 @@
       open.removeEventListener('click', click);
       open.removeEventListener('pointerdown', start);
       open.removeEventListener('lostpointercapture', cancel);
+      window.removeEventListener('pointerdown', newPointer, true);
+      window.removeEventListener('click', guardClick, true);
       window.removeEventListener('pointermove', track);
       window.removeEventListener('pointerup', end);
       window.removeEventListener('pointercancel', cancel);

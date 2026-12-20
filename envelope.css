@@ -49,9 +49,10 @@
 .letter-reveal > :nth-child(10){--reveal-delay:480ms}
 .letter-reveal > :nth-child(11){--reveal-delay:540ms}
 @keyframes letter-paragraph{from{opacity:0;transform:translateY(9px)}to{opacity:1;transform:translateY(0)}}
-.letter-extra{text-align:center;margin-top:15px}
-.letter-extra a{display:inline-flex;min-height:44px;padding:0 14px;align-items:center;color:#536978;text-decoration:underline;text-underline-offset:4px;font-size:12px}
-.letter-extra a:focus-visible{outline-color:#536978}
+.letter-extra{text-align:center;margin-top:23px}
+.letter-extra a{box-sizing:border-box;display:inline-flex;min-height:48px;padding:0 22px;align-items:center;gap:13px;border:1px solid #8e505d;border-radius:8px;background:#4c1d2a;color:#fff1e4;text-decoration:none;font-size:15px;font-weight:700;letter-spacing:.08em;box-shadow:0 4px 13px #4c1d2a33}
+.letter-extra a:hover,.letter-extra a:active{background:#673040}
+.letter-extra a:focus{outline:2px solid #673040;outline-offset:4px}
 body.to-second::after{content:'';position:fixed;inset:0;z-index:20;background:#000;animation:to-black 150ms var(--unseal-ease) both;pointer-events:none}
 @keyframes to-black{from{opacity:0}to{opacity:1}}
 body.lite .letter.letter-reveal > *{animation:none}

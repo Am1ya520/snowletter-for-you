@@ -22,7 +22,8 @@ const startOf = (r) => Array.from({ length: r }, (_, i) => (chars + (i === 0 ? 1
 const fillEnd = startOf(rows);
 const rollEnd = fillEnd + 4_000;
 const holdEnd = rollEnd + 1_000;
-const clearEnd = holdEnd + 200;
+const crescendoEnd = holdEnd + 850;
+const clearEnd = crescendoEnd + 200;
 const quietEnd = clearEnd + 1_500;
 const warmEnd = quietEnd + 2_000;
 const afterwordStart = warmEnd + (REVEAL.length - 1) * 150 + 1_000;
@@ -115,12 +116,14 @@ const near = (actual, expected) => assert.ok(Math.abs(Number(actual) - expected)
 // First paint is black even before either asset loads. The original letter is still reachable without scripting.
 test('mobile metadata, versioned relative asset URLs, black first paint, no-script link and accessible escape', () => {
   assert.match(html, /name="viewport"[^>]*width=device-width/);
-  assert.match(html, /href="\.\/letter2\.css\?v=3.1"/);
-  assert.match(html, /src="\.\/letter2\.js\?v=3.1"/);
+  assert.match(html, /href="\.\/letter2\.css\?v=3\.2"/);
+  assert.match(html, /src="\.\/letter2\.js\?v=3\.2"/);
   assert.match(html, /<style>html, body \{ background: #000; \}<\/style>[\s\S]*<link/);
   assert.match(html, /<noscript>[\s\S]*href="\.\/\?open=1#letter"[\s\S]*<\/noscript>/);
   assert.match(html, /id="escape-link"[^>]*href="\.\/\?open=1#letter"/);
-  assert.match(css, /\.escape-link\s*\{[^}]*min-width: 44px;[^}]*min-height: 44px;/);
+  assert.match(css, /\.unease\s*\{[^}]*z-index: 0;[^}]*pointer-events: none;/);
+  assert.match(css, /\.unease-crescendo\s*\{[^}]*pointer-events: none;/);
+  assert.match(css, /\.escape-link\s*\{[^}]*z-index: 1;[^}]*min-width: 44px;[^}]*min-height: 44px;/);
   assert.match(css, /\.escape-link:focus\s*\{[^}]*opacity: 1/);
   assert.match(css, /prefers-reduced-motion: reduce/);
   assert.doesNotMatch(script, /set(?:Timeout|Interval)\b|\?\./);
@@ -178,13 +181,77 @@ test('four seconds of rolling retain nearby rows, then hold a full, motionless f
   assert.equal(page.phase(), 'hold');
   assert.equal(stack.style.transform, heldTransform);
   assert.deepEqual(stack.children, heldRows);
-  page.tick(holdEnd + 100);
+  assert.equal(nodes['unease-text'].children.length, 1);
+  page.tick(crescendoEnd + 100);
   assert.equal(page.phase(), 'clear');
   assert.ok(Number(nodes.unease.style.opacity) > 0 && Number(nodes.unease.style.opacity) < .5);
   page.tick(clearEnd);
   assert.equal(page.phase(), 'quiet');
   assert.equal(nodes.unease.removed, 1);
   assert.equal(nodes['escape-link'].hidden, false);
+});
+
+function crescendoTrack(page) {
+  return page.nodes['unease-text'].children.find((node) => node.className === 'unease-crescendo');
+}
+
+const wordScale = (word) => Number(word.style.transform.match(/scale\(([^)]+)\)/)[1]);
+
+test('crescendo enters from seeded directions, grows smoothly, and freezes for the 200 ms clear', () => {
+  const page = load();
+  assert.equal(crescendoTrack(page), undefined);
+  page.tick(holdEnd + 225);
+  assert.equal(page.phase(), 'crescendo');
+  const overlay = crescendoTrack(page);
+  const words = [...overlay.children];
+  assert.equal(words.length, 5);
+  assert.ok(words.every((word) => word.textContent === '看着你'));
+  assert.equal(new Set(words.map((word) => word.style.transform)).size, words.length);
+  assert.ok(Number(words[0].style.opacity) > 0);
+  assert.equal(words.at(-1).style.opacity, '0');
+  const initialScales = words.map(wordScale);
+
+  page.tick(crescendoEnd - 1);
+  const peak = words.map((word) => ({ ...word.style }));
+  assert.deepEqual(overlay.children, words);
+  assert.ok(words.every((word, index) => wordScale(word) > initialScales[index]));
+  // The CJK word spans more than 80% of the available width at its peak.
+  assert.ok(wordScale(words.at(-1)) * 20 * 3 > width * .8);
+  const replay = load();
+  replay.tick(crescendoEnd - 1);
+  assert.deepEqual(crescendoTrack(replay).children.map((word) => word.style), peak);
+
+  page.tick(crescendoEnd);
+  assert.equal(page.phase(), 'clear');
+  const frozen = words.map((word) => ({ ...word.style }));
+  page.tick(clearEnd - 1);
+  assert.equal(page.phase(), 'clear');
+  assert.deepEqual(words.map((word) => word.style), frozen);
+  assert.equal(page.frames.size, 1);
+  page.tick(clearEnd);
+  assert.equal(crescendoTrack(page), undefined);
+  assert.equal(page.phase(), 'quiet');
+});
+
+test('resize and motion preference changes reuse the same frame and preserve the active timeline', () => {
+  const page = load();
+  page.tick(crescendoEnd - 40);
+  const overlay = crescendoTrack(page);
+  const finale = overlay.children.at(-1);
+  const scale = wordScale(finale);
+  page.nodes['unease-text'].clientWidth = 640;
+  page.nodes['unease-text'].clientHeight = 348;
+  page.window.dispatch('resize');
+  page.tick(crescendoEnd - 39);
+  assert.equal(crescendoTrack(page), overlay);
+  assert.ok(wordScale(finale) > scale);
+  page.preference.matches = true;
+  page.tick(crescendoEnd - 38);
+  assert.equal(crescendoTrack(page), undefined);
+  assert.equal(page.stack.style.opacity, '');
+  assert.equal(page.frames.size, 1);
+  page.tick(clearEnd);
+  assert.equal(page.phase(), 'quiet');
 });
 
 test('one wall-clock progression goes black, preserves the warm typography and control delays, and never rewinds', () => {
@@ -300,8 +367,11 @@ test('escape uses native immediate navigation and permanently stops the animatio
   assert.equal(link.getAttribute('href'), './?open=1&lite=1#letter');
   link.dispatch('click', { ctrlKey: true });
   assert.equal(page.phase(), 'fill');
+  page.tick(holdEnd + 225);
+  assert.ok(crescendoTrack(page));
   link.dispatch('click', { preventDefault() { assert.fail('native navigation should not be prevented'); } });
   assert.equal(page.phase(), 'exited');
+  assert.equal(crescendoTrack(page), undefined);
   assert.equal(page.nodes.unease.hidden, true);
   assert.equal(page.frames.size, 0);
   page.window.dispatch('pagehide', { persisted: true });
@@ -316,6 +386,9 @@ test('escape uses native immediate navigation and permanently stops the animatio
 
 test('reduced motion uses static unrotated text, no scrolling or fades, and preserves the warm order', () => {
   const page = load({ reduced: true });
+  const clearEnd = holdEnd + 200;
+  const quietEnd = clearEnd + 1_500;
+  const warmEnd = quietEnd + 2_000;
   const row = page.stack.children[0];
   const initial = visible(row);
   const offset = page.stack.style.transform;

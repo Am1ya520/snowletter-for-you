@@ -7,6 +7,8 @@
   var ROLL_ROWS = 18;
   var ROLL_STEP = ROLL_MS / ROLL_ROWS;
   var HOLD_MS = 1000;
+  var CRESCENDO_MS = 850;
+  var CRESCENDO_WORDS = 5;
   var CLEAR_MS = 200;
   var QUIET_MS = 1500;
   var WARM_MS = 2000;
@@ -49,7 +51,7 @@
     var font = Math.max(13, Math.min(37, width * .047));
     var rows = Math.max(1, Math.floor(height / (font * 1.54)));
     var columns = Math.max(1, Math.floor(width / (font * 3.46)));
-    return { font: font, rows: rows, columns: columns, lineHeight: height / rows };
+    return { width: width, height: height, font: font, rows: rows, columns: columns, lineHeight: height / rows };
   }
 
   function firstRowWords(columns) { return Math.max(1, columns - 1); }
@@ -80,6 +82,7 @@
   var fillEnd = 0;
   var rollEnd = 0;
   var holdEnd = 0;
+  var crescendoEnd = 0;
   var clearEnd = 0;
   var quietEnd = 0;
   var warmEnd = 0;
@@ -97,7 +100,8 @@
     fillEnd = rowStarts[layout.rows];
     rollEnd = fillEnd + ROLL_MS;
     holdEnd = rollEnd + HOLD_MS;
-    clearEnd = holdEnd + CLEAR_MS;
+    crescendoEnd = holdEnd + (motion.matches ? 0 : CRESCENDO_MS);
+    clearEnd = crescendoEnd + CLEAR_MS;
     quietEnd = clearEnd + QUIET_MS;
     warmEnd = quietEnd + WARM_MS;
     afterwordStart = warmEnd + (motion.matches ? 0 : (REVEAL.length - 1) * TYPE_STEP) + 1000;
@@ -116,6 +120,7 @@
   var stack = document.createElement('div');
   fearText.appendChild(stack);
   var viewport;
+  var crescendo;
   var needsLayout = true;
   var reducedBefore;
   function makeLine(id) {
@@ -170,8 +175,7 @@
   function refreshLayout() {
     var next = measure();
     needsLayout = false;
-    if (viewport && viewport.font === next.font && viewport.lineHeight === next.lineHeight &&
-      viewport.rows === next.rows && viewport.columns === next.columns && reducedBefore === motion.matches) return;
+    if (viewport && viewport.width === next.width && viewport.height === next.height && reducedBefore === motion.matches) return;
     viewport = next;
     reducedBefore = motion.matches;
     stack.textContent = '';
@@ -225,18 +229,79 @@
     stack.style.transform = 'translateY(' + (offset * viewport.lineHeight).toFixed(3) + 'px)';
   }
 
+  function makeCrescendo() {
+    var overlay = document.createElement('div');
+    overlay.className = 'unease-crescendo';
+    var words = [];
+    for (var i = 0; i < CRESCENDO_WORDS; i++) {
+      var final = i === CRESCENDO_WORDS - 1;
+      var word = document.createElement('span');
+      word.className = 'unease-crescendo-word' + (final ? ' is-final' : '');
+      word.textContent = WORD;
+      overlay.appendChild(word);
+      // One stable angle per sector: approaches vary without bunching into one direction.
+      var angle = (i + .75 * noise(i, 0, 11447)) * 2 * Math.PI / CRESCENDO_WORDS;
+      words.push({
+        element: word,
+        x: Math.cos(angle),
+        y: Math.sin(angle),
+        rotation: (noise(i, 0, 23691) - .5) * 30,
+        delay: i * 96 + noise(i, 0, 57113) * 35,
+        size: final ? 1 : .32 + noise(i, 0, 18707) * .23,
+        curve: .8 + noise(i, 0, 13827) * .55,
+        final: final
+      });
+    }
+    fearText.appendChild(overlay);
+    return { element: overlay, words: words };
+  }
+
+  function renderCrescendo(time) {
+    if (!crescendo) crescendo = makeCrescendo();
+    var size = Math.min(viewport.width * .28, viewport.height * .62) / 20;
+    stack.style.opacity = String(1 - .76 * ease(time / CRESCENDO_MS));
+    for (var i = 0; i < crescendo.words.length; i++) {
+      var word = crescendo.words[i];
+      var progress = unit((time - word.delay) / (CRESCENDO_MS - word.delay));
+      var travel = ease(progress);
+      var grow = Math.pow(travel, word.curve);
+      var radius = .64 - (word.final ? .64 : .43) * travel;
+      var x = word.x * viewport.width * radius;
+      var y = word.y * viewport.height * radius;
+      var scale = size * word.size * (.16 + .84 * grow);
+      word.element.style.transform = 'translate(-50%, -50%) translate(' + x.toFixed(2) + 'px, ' + y.toFixed(2) +
+        'px) rotate(' + (word.rotation * (1 - travel)).toFixed(2) + 'deg) scale(' + scale.toFixed(3) + ')';
+      word.element.style.opacity = String((word.final ? 1 : .42) * ease(progress / .65));
+    }
+  }
+
+  function removeCrescendo() {
+    if (crescendo) {
+      fearText.removeChild(crescendo.element);
+      crescendo = null;
+      stack.style.opacity = '';
+    }
+  }
+
   function render() {
     var reduced = motion.matches;
     if (exited) return;
     if (elapsed < clearEnd) {
-      setPhase(elapsed < fillEnd ? 'fill' : elapsed < rollEnd ? 'roll' : elapsed < holdEnd ? 'hold' : 'clear');
+      setPhase(elapsed < fillEnd ? 'fill' : elapsed < rollEnd ? 'roll' : elapsed < holdEnd ? 'hold' :
+        elapsed < crescendoEnd ? reduced ? 'hold' : 'crescendo' : 'clear');
       renderFear(Math.min(elapsed, rollEnd));
-      unease.style.opacity = elapsed < holdEnd ? '1' : reduced ? '0' : String(1 - ease((elapsed - holdEnd) / CLEAR_MS));
+      if (!reduced && elapsed >= holdEnd && crescendoEnd > holdEnd) {
+        renderCrescendo(Math.min(elapsed, crescendoEnd) - holdEnd);
+      } else {
+        removeCrescendo();
+      }
+      unease.style.opacity = elapsed < crescendoEnd ? '1' : reduced ? '0' : String(1 - ease((elapsed - crescendoEnd) / CLEAR_MS));
       return;
     }
 
     if (!fearRemoved) {
       fearRemoved = true;
+      removeCrescendo();
       unease.parentElement.removeChild(unease);
       lines = {};
       stack.textContent = '';
@@ -297,6 +362,7 @@
     exited = true;
     pauseFrame();
     setPhase('exited');
+    removeCrescendo();
     unease.hidden = true;
     warmth.style.opacity = '0';
     reveal.hidden = true;

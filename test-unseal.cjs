@@ -56,7 +56,10 @@ function setup({ search = '', reduced = false, supports = true, showOnOpen = fal
     if (showOnOpen) envelope.hidden = false;
   } });
   const emit = (target, type, x, y, props) => target.emit(type, { clientX: x, clientY: y, pointerId: 1, isPrimary: true, button: 0, ...props });
-  const start = props => emit(open, 'pointerdown', 0, 0, props);
+  const start = props => {
+    emit(window, 'pointerdown', 0, 0, props); // Window capture precedes the button listener.
+    return emit(open, 'pointerdown', 0, 0, props);
+  };
   const move = (x, y, props) => emit(window, 'pointermove', x, y, props);
   const end = (x, y, props) => emit(window, 'pointerup', x, y, props);
   return { window, envelope, open, cover, letter, opened, motion, unmount, start, move, end, finishRebound: () => timeout?.(), front: () => front };
@@ -167,6 +170,19 @@ for (const options of [{ search: '?lite=1' }, { reduced: true }, { supports: fal
   assert.ok(parseFloat(t.cover.style.get('--unseal-x')) <= 45, 'mobile preview must not clip the envelope');
   t.end(105, 2, { pointerType: 'touch' });
   assert.equal(t.opened.length, 1);
+}
+
+{
+  const t = setup({ showOnOpen: true });
+  t.start({ pointerType: 'touch' });
+  t.move(90, 2);
+  // Touch initially captures on the inner span; transfer to the button bubbles this event.
+  t.open.emit('lostpointercapture', { pointerId: 1, target: {} });
+  t.end(90, 2);
+  assert.equal(t.opened.length, 1);
+  assert(t.window.emit('click', { detail: 1 }).defaultPrevented, 'a retargeted post-swipe click must not reach the second-letter link');
+  t.window.emit('pointerdown', { pointerId: 2 });
+  assert(!t.window.emit('click', { detail: 1 }).defaultPrevented, 'a separate tap is allowed immediately');
 }
 
 console.log('Unseal pointer, click, fallback, and cleanup tests passed.');
