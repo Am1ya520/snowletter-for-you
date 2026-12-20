@@ -1,10 +1,12 @@
 """Generate the original 16-second seamless music-box loop. Python standard library only."""
+import base64
+import re
 import math
 import pathlib
 import struct
 import wave
 
-rate = 22050
+rate = 16000
 length = 16
 notes = [72, 76, 79, 83, 81, 79, 76, 74, 72, 76, 79, 86, 83, 79, 76, 74]
 frames = [0.0] * (rate * length)
@@ -22,4 +24,10 @@ with wave.open(str(out), 'wb') as wav:
     wav.setsampwidth(2)
     wav.setframerate(rate)
     wav.writeframes(b''.join(struct.pack('<h', int(max(-1, min(1, v)) * 32767)) for v in frames))
-print(f'Generated {out.name}: {out.stat().st_size} bytes, {length}s, mono PCM')
+html = out.parent.parent / 'index.html'
+source = html.read_text(encoding='utf-8')
+uri = 'data:audio/wav;base64,' + base64.b64encode(out.read_bytes()).decode('ascii')
+source = re.sub(r'(<audio id="soundtrack" src=")[^"]+', lambda m: m[1] + uri, source)
+with html.open('w', encoding='utf-8', newline='\n') as page:
+    page.write(source)
+print(f'Generated and embedded {out.name}: {out.stat().st_size} bytes, {length}s, mono PCM')
