@@ -1,0 +1,8 @@
+/* Static first-paint placeholder and a compositor-only handoff to the tree. */
+.art .tree-skeleton{position:absolute;top:18%;left:19%;width:62%;height:66%;opacity:1;pointer-events:none;background:radial-gradient(ellipse at 50% 82%,#9db4c740 0,transparent 70%),linear-gradient(155deg,#6b8ca240,#2f4a6550);clip-path:polygon(50% 0,62% 32%,56% 32%,76% 62%,68% 62%,100% 95%,53% 95%,53% 100%,47% 100%,47% 95%,0 95%,32% 62%,24% 62%,44% 32%,38% 32%);transition:opacity 260ms cubic-bezier(.22,.72,.3,1)}
+.art canvas{opacity:0;transition:opacity 260ms cubic-bezier(.22,.72,.3,1)}
+.art canvas.tree-ready{opacity:1}
+.art .tree-skeleton.tree-ready{opacity:0}
+.masthead .brand,footer a{min-width:44px;min-height:44px;display:inline-flex;flex-direction:column;justify-content:center}
+.open-button{transition:transform 200ms cubic-bezier(.22,.72,.3,1)}
+@media(prefers-reduced-motion:reduce){.art canvas,.art .tree-skeleton,.open-button{transition:none}}

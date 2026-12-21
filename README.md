@@ -24,10 +24,11 @@
 
 ## 寄你一场雪
 
-- [正式版 3.3](https://am1ya520.github.io/snowletter-for-you/letter-v3-3/)：保留已发布的原文与功能。此前分享的旧站点链接已停用，不会跳转。
-- [迭代预览](https://am1ya520.github.io/snowletter-for-you/preview/)：从正式版原文开始，独立维护页面及资源；后续改进默认只改预览版，不改正式版。
+- [个人编辑版 3.3](https://am1ya520.github.io/snowletter-for-you/letter-v3-3/)：发布用户编辑的文字；仅在用户明确要求时改动，不参与预览迭代。
+- [原稿版](https://am1ya520.github.io/snowletter-for-you/original/)：独立保留之前做好的原文与功能。
+- [迭代预览](https://am1ya520.github.io/snowletter-for-you/preview/)：以原稿为基础，后续改进默认只改此版本。
 
-私人编辑稿不纳入仓库的当前版本或 Pages 发布，也不参与预览迭代；只有用户明确要求时才处理私人稿。
+更早的旧站点入口仍已停用，不会跳转。
 
 ## 在线预览（上游示例）
 > 建议你使用Chrome浏览器访问~ 如无背景音乐可用Edge浏览器打开~ 图片未压缩，可能访问非常非常非常慢！！！=_=!
